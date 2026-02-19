@@ -971,7 +971,42 @@ pub fn restore_create_only_attrs_impl(
                 && !state.attributes.contains_key(dsl_name)
                 && let Some(value) = saved.get(dsl_name)
             {
-                state.attributes.insert(dsl_name.clone(), value.clone());
+                // Resolve custom enum types to their fully-qualified namespaced form
+                // before inserting into state, so that they compare correctly with
+                // resolved desired-state values during plan diffing.
+                // e.g. Value::String("Gateway") → Value::String("awscc.ec2_vpc_endpoint.VpcEndpointType.Gateway")
+                // e.g. Value::String("cloud-watch-logs") → Value::String("awscc.ec2_flow_log.LogDestinationType.cloud_watch_logs")
+                let resolved_value =
+                    if let AttributeType::Custom {
+                        name: type_name,
+                        namespace: Some(ns),
+                        to_dsl,
+                        ..
+                    } = &attr_schema.attr_type
+                    {
+                        match value {
+                            Value::UnresolvedIdent(ident, None) => {
+                                let dsl_val =
+                                    to_dsl.map_or_else(|| ident.clone(), |f| f(ident));
+                                Value::String(format!("{}.{}.{}", ns, type_name, dsl_val))
+                            }
+                            Value::UnresolvedIdent(ident, Some(member))
+                                if ident == type_name =>
+                            {
+                                let dsl_val =
+                                    to_dsl.map_or_else(|| member.clone(), |f| f(member));
+                                Value::String(format!("{}.{}.{}", ns, type_name, dsl_val))
+                            }
+                            Value::String(s) if !s.contains('.') => {
+                                let dsl_val = to_dsl.map_or_else(|| s.clone(), |f| f(s));
+                                Value::String(format!("{}.{}.{}", ns, type_name, dsl_val))
+                            }
+                            _ => value.clone(),
+                        }
+                    } else {
+                        value.clone()
+                    };
+                state.attributes.insert(dsl_name.clone(), resolved_value);
             }
         }
     }

@@ -29,6 +29,17 @@ pub(crate) fn tags_type() -> AttributeType {
     AttributeType::Map(Box::new(AttributeType::String))
 }
 
+/// Normalize hyphenated AWS enum values to underscore DSL identifiers.
+///
+/// AWS returns some enum values with hyphens (e.g. `"cloud-watch-logs"`,
+/// `"kinesis-data-firehose"`) while the Carina DSL uses underscores
+/// (`cloud_watch_logs`, `kinesis_data_firehose`). Use this as the `to_dsl`
+/// converter for any `AttributeType::Custom` whose canonical valid values
+/// contain hyphens.
+pub(crate) fn normalize_hyphen_to_underscore(s: &str) -> String {
+    s.replace('-', "_")
+}
+
 /// Check if `input` matches any of `valid_values` using enum matching rules:
 /// exact match, case-insensitive, or underscore-to-hyphen (case-insensitive).
 /// Returns the matched valid value if found.
